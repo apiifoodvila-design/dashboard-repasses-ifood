@@ -768,7 +768,7 @@ async function renderMes(){
       return `<td class="clic ${we(d)?"we":""}" onclick="alternarDia(${c.id},'${d}')" title="${t?"Trabalha":"Folga"} — clique para trocar"><span class="cel c-${t?"T":"F"} ${a?"aj":""}">${t?"T":"F"}</span></td>`});
     if(c.jornada!=="12x36"&&maxSeq>6)avisos.push(`<b>${esc(c.nome)}</b> trabalha ${maxSeq} dias seguidos sem folga.`);
     if(nd>=28&&c.jornada!=="12x36"&&doms>0&&domTrab===doms)avisos.push(`<b>${esc(c.nome)}</b> trabalha todos os domingos do mês — confira a regra de folga aos domingos da convenção coletiva.`);
-    html+=`<tr><td class="nm" title="${esc(c.nome)}"><b>${esc(c.nome)}</b><br><span class="muted" style="font-size:11px">${hm(c.hora_entrada)}–${hm(c.hora_saida)} · ${c.jornada}</span></td>${cels.join("")}<td class="tot">${folgas}</td><td class="tot">${trab}</td></tr>`;
+    html+=`<tr><td class="nm" title="${esc(c.nome)}"><b>${esc(c.nome)}</b><br><span style="font-size:11px;font-weight:600;color:#a51c1c">${esc(c.funcao||"")}</span><span class="muted" style="font-size:11px"> · ${hm(c.hora_entrada)}–${hm(c.hora_saida)} · ${c.jornada}</span></td>${cels.join("")}<td class="tot">${folgas}</td><td class="tot">${trab}</td></tr>`;
   }
   const funcs=[...new Set(cs.map(c=>c.funcao))];
   const rod=funcs.map(f=>`<tr class="rod"><td class="nm">${f} trabalhando</td>${dias.map(d=>{const v=(porDiaFuncao[d]||{})[f]||0;return `<td class="${we(d)?"we":""}" style="${v?"":"color:var(--falta)"}">${v}</td>`}).join("")}<td></td><td></td></tr>`).join("")
