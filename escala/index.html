@@ -300,6 +300,7 @@ html{-webkit-tap-highlight-color:transparent}
         <label>Buscar<input id="coBusca" placeholder="Nome"></label>
         <button class="btn" onclick="editarColab()">+ Novo colaborador</button>
         <button class="btn sec" onclick="abrirImport()">Importar planilha</button>
+        <button class="btn sec" id="btExpColab" onclick="exportarColabs()">Exportar para Excel</button>
       </div>
       <div class="card"><div class="muted small" id="coTotal"></div><div class="tbl" id="coLista"></div></div>
     </section>
@@ -393,6 +394,7 @@ html{-webkit-tap-highlight-color:transparent}
 Maria Silva | Savassi | Caixa | 6x1 | 07:00 | 15:20 | dom | Atendente
 João Souza | Sion (Loja 3) | Cozinheiro | 12x36 | 08:00 | 20:00 | 2026-10-20 | Auxiliar de cozinha, Assador de frango</pre>
     <p class="small muted">Folgas: dias da semana (dom, seg, ter, qua, qui, sex, sáb), separados por vírgula. No 12x36, coloque uma data em que a pessoa trabalha.</p>
+    <p class="small"><label class="btn sec sm" style="cursor:pointer">Escolher arquivo Excel<input type="file" id="impArq" accept=".xlsx,.xls,.csv" style="display:none" onchange="lerArqImport(this)"></label> <span class="muted">ou cole as linhas abaixo. Dá para usar o próprio arquivo de "Exportar para Excel".</span></p>
     <textarea id="impTexto" style="width:100%;min-height:180px" placeholder="Cole aqui…"></textarea>
     <div id="impPrev" class="small" style="margin-top:10px"></div>
   </div>
@@ -1089,6 +1091,33 @@ $("#fColab").onsubmit=async e=>{e.preventDefault();const f=e.target;$("#erroCola
   if(editId)Object.assign(COLABS.find(x=>x.id===editId),data);else COLABS.push(data);
   COLABS.sort((a,b)=>a.nome.localeCompare(b.nome));dColab.close();toast("Colaborador salvo");renderColabs();
 };
+
+// ---------- EXPORTAR ----------
+async function exportarColabs(){
+  const FL=filtroLoja("coLoja"), fn=$("#coFuncao").value, q=$("#coBusca").value.trim().toLowerCase();
+  const l=COLABS.filter(c=>FL.has(c.loja_id)&&(!fn||c.funcao===fn||(c.habilidades||[]).includes(fn))&&(!q||c.nome.toLowerCase().includes(q)));
+  if(!l.length)return toast("Nenhum colaborador neste filtro");
+  const b=$("#btExpColab");b.disabled=true;b.textContent="Gerando...";
+  try{await carregarXLSX();
+    const cab=["Nome","Loja","Função","Jornada","Entrada","Saída","Folgas","Habilidades","Telefone","Admissão","Situação"];
+    const dt=d=>d?d.split("-").reverse().join("/"):"";
+    const linhas=[cab,...l.map(c=>[c.nome,lojaNome(c.loja_id),c.funcao,c.jornada,hm(c.hora_entrada),hm(c.hora_saida),
+      c.jornada==="12x36"?dt(c.data_base_12x36):(c.folgas||[]).map(i=>DIAS[i]).join(", "),(c.habilidades||[]).join(", "),
+      c.telefone||"",dt(c.admissao),c.ativo?"Ativo":"Inativo"])];
+    const ws=XLSX.utils.aoa_to_sheet(linhas);
+    ws["!cols"]=[30,22,18,9,8,8,16,32,16,11,9].map(w=>({wch:w}));ws["!autofilter"]={ref:`A1:K${linhas.length}`};
+    cab.forEach((_,i)=>{const r=XLSX.utils.encode_cell({r:0,c:i});ws[r].s={font:{bold:true,color:{rgb:"FFFFFF"}},fill:{fgColor:{rgb:"9B1C1C"}},alignment:{horizontal:"center"}}});
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Colaboradores");
+    const lj=$("#coLoja").selectedOptions[0]?.textContent||"Todas";
+    XLSX.writeFile(wb,("Colaboradores "+lj+" "+hojeISO().split("-").reverse().join("-")).replace(/[\\/:*?"<>|]/g,"-").slice(0,120)+".xlsx");
+    toast(`${l.length} colaboradores exportados`)}catch(e){toast("Erro: "+e.message)}
+  b.disabled=false;b.textContent="Exportar para Excel"}
+async function lerArqImport(inp){const f=inp.files[0];if(!f)return;
+  try{await carregarXLSX();const wb=XLSX.read(await f.arrayBuffer(),{cellDates:false});const ws=wb.Sheets[wb.SheetNames[0]];
+    const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:""}).filter(r=>r.some(x=>String(x).trim()));
+    $("#impTexto").value=rows.map(r=>r.slice(0,8).map(x=>String(x).replace(/[\t\r\n]+/g," ")).join("\t")).join("\n");previaImport()}
+  catch(e){toast("Erro ao ler o arquivo: "+e.message)}
+  inp.value=""}
 
 // ---------- IMPORTAR ----------
 let IMP=[];
