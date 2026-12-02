@@ -92,6 +92,14 @@ function fechamentoNegativa(t: string) {
   return (x ? x + "\n\n" : "") + FECHO_NEG;
 }
 
+// a resposta precisa terminar em pontuação, emoji ou na assinatura completa
+function respostaCompleta(t: string) {
+  const x = t.trim();
+  if (x.length < 25) return false;
+  if (/Equipe\s*Vila\s*[ÁA]rabe\s*$/i.test(x)) return /[.!?…][\s\S]*Equipe\s*Vila\s*[ÁA]rabe\s*$/i.test(x);
+  return /([.!?…)]|\p{Extended_Pictographic}\uFE0F?)\s*$/u.test(x);
+}
+
 async function escreverResposta(c: Cfg, r: any, instrucao = "") {
   if (!c.anthropic_key) throw new Error("Chave do Claude não cadastrada");
   const loja = r.gr_locais?.titulo || "Vila Árabe";
@@ -101,16 +109,24 @@ Estrelas: ${r.estrelas ?? "?"} de 5
 <avaliacao>
 ${textoOriginal(r.comentario) || "(sem comentário escrito)"}
 </avaliacao>${instrucao ? `\n\nOrientação de quem está revisando a resposta: ${instrucao}` : ""}`;
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": c.anthropic_key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODELO, max_tokens: 400, system: REGRAS, messages: [{ role: "user", content: msg }] }),
-  });
-  const j = await resp.json();
-  if (!resp.ok) throw new Error("Claude: " + (j?.error?.message || resp.status));
-  const t = (j.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("").trim();
-  if (!t) throw new Error("Claude não devolveu texto");
-  return (r.estrelas ?? 5) <= 3 ? fechamentoNegativa(t) : t.slice(0, 4000);
+  // até 2 tentativas: só aceita resposta completa (o modelo não pode parar no meio da frase)
+  let ultimoErro = "Claude não devolveu texto";
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const resp = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": c.anthropic_key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: MODELO, max_tokens: 2000, system: REGRAS, messages: [{ role: "user", content: msg }] }),
+    });
+    const j = await resp.json();
+    if (!resp.ok) throw new Error("Claude: " + (j?.error?.message || resp.status));
+    const t = (j.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("").trim();
+    if (!t) { ultimoErro = "Claude não devolveu texto"; continue; }
+    if (j.stop_reason === "max_tokens") { ultimoErro = "Resposta cortada no meio"; continue; }
+    const final = (r.estrelas ?? 5) <= 3 ? fechamentoNegativa(t) : t;
+    if (!respostaCompleta(final)) { ultimoErro = "Resposta cortada no meio"; continue; }
+    return final.slice(0, 4000);
+  }
+  throw new Error(ultimoErro);
 }
 
 // ---------- Sincronização ----------
